@@ -15,6 +15,7 @@ import org.junit.Assert.*
  */
 @RunWith(AndroidJUnit4::class)
 class ExampleInstrumentedTest {
+    /** Comprueba que la aplicación bajo prueba tiene el nombre de paquete esperado. */
     @Test
     fun useAppContext() {
         // Context of the app under test.
