@@ -33,6 +33,10 @@ private val LightColorScheme = lightColorScheme(
     */
 )
 
+/**
+ * Aplica los colores y la tipografía de la app, en modo claro u oscuro. Desde Android 12 puede usar
+ * los colores dinámicos del teléfono.
+ */
 @Composable
 fun ScanProdTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),

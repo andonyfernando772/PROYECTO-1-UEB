@@ -7,13 +7,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-// Tienda tomada de OpenStreetMap; kind es la etiqueta "shop" (supermarket, bakery…)
+// Tienda de OpenStreetMap o registrada por el usuario (con descripción); kind es la etiqueta "shop" (supermarket, bakery…)
 data class Store(
     val id: Long,
     val name: String,
     val kind: String,
     val latitude: Double,
-    val longitude: Double
+    val longitude: Double,
+    val description: String = ""
 )
 
 private const val OVERPASS_URL = "https://overpass-api.de/api/interpreter"
@@ -60,12 +61,16 @@ private val KIND_LABELS = mapOf(
     "general" to "Tienda general"
 )
 
+/**
+ * Devuelve el tipo de tienda en español. Si no está en la lista de nombres, muestra el texto original
+ * con la primera letra en mayúscula.
+ */
 fun Store.kindLabel(): String =
     KIND_LABELS[kind] ?: kind.replace('_', ' ').replaceFirstChar { it.uppercase() }
 
 /**
- * Busca en OpenStreetMap todas las tiendas a [radiusMeters] metros del punto.
- * Devuelve null si no hay internet o el servicio no responde.
+ * Busca en OpenStreetMap las tiendas que están a [radiusMeters] metros del punto, hasta el límite
+ * configurado. Devuelve null si la consulta falla.
  */
 suspend fun nearbyStores(latitude: Double, longitude: Double, radiusMeters: Int): List<Store>? =
     withContext(Dispatchers.IO) {

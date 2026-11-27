@@ -20,7 +20,10 @@ object ProductImages {
         Uri.fromFile(file).toString()
     }
 
-    /** Copia una imagen elegida de la galería y devuelve su ruta (file://...). */
+    /**
+     * Copia una imagen de la galería a la carpeta de la app y devuelve su ruta, o null si no se pudo
+     * abrir.
+     */
     suspend fun copyFromGallery(context: Context, source: Uri): String? = withContext(Dispatchers.IO) {
         val input = context.contentResolver.openInputStream(source) ?: return@withContext null
         val file = newFile(context)
@@ -28,6 +31,7 @@ object ProductImages {
         Uri.fromFile(file).toString()
     }
 
+    /** Prepara la ruta de un archivo nuevo para una foto; el nombre usa la hora actual para distinguirlo. */
     private fun newFile(context: Context): File =
         File(context.filesDir, "images").apply { mkdirs() }
             .resolve("product_${System.currentTimeMillis()}.jpg")
@@ -44,6 +48,10 @@ private val OPEN_FACTS_HOSTS = listOf(
     "world.openpetfoodfacts.org"
 )
 
+/**
+ * Hace una consulta a internet y devuelve la respuesta en JSON, o null si el servidor no responde con
+ * éxito.
+ */
 private fun getJson(url: String): JSONObject? {
     val connection = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = 5000
@@ -59,9 +67,8 @@ private fun getJson(url: String): JSONObject? {
 }
 
 /**
- * Busca un código de barras en internet: primero en las bases Open Facts (gratuitas) y,
- * si no está, en UPCitemdb (productos en general). Devuelve null si no hay internet
- * o el producto no está registrado.
+ * Busca en internet el nombre y la foto de un producto por su código de barras. Primero consulta las
+ * bases Open Facts y, si no lo encuentra, UPCitemdb. Devuelve null si no obtiene datos.
  */
 suspend fun lookupOnline(code: String): OnlineProduct? = withContext(Dispatchers.IO) {
     for (host in OPEN_FACTS_HOSTS) {

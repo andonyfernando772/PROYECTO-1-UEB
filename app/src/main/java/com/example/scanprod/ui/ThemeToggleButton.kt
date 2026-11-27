@@ -16,7 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 
-/** Botón pequeño para cambiar entre modo claro (luna) y modo oscuro (sol). */
+/** Botón pequeño para cambiar entre modo claro y oscuro. */
 @Composable
 fun ThemeToggleButton(darkTheme: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     // Box en vez de IconButton: este último fuerza un área mínima de 48dp y se vería grande

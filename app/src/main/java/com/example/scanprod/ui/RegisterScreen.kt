@@ -37,9 +37,8 @@ import androidx.compose.ui.unit.dp
 import com.example.scanprod.data.Role
 
 /**
- * Formulario de registro. Desde el login solo crea clientes; un administrador
- * puede usarlo con [allowRoleChoice] para crear cuentas con cualquier rol.
- * [onRegister] devuelve un mensaje de error, o null si se creó la cuenta.
+ * Formulario para crear una cuenta. El registro público crea clientes; con [allowRoleChoice], un
+ * administrador puede elegir el rol.
  */
 @Composable
 fun RegisterScreen(

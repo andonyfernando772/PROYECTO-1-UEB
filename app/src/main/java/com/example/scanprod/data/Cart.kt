@@ -17,13 +17,16 @@ class Cart(context: Context) {
 
     val items = mutableStateListOf<CartItem>().apply { addAll(load()) }
 
+    /** Devuelve cuántas unidades de un producto hay en el carrito, o 0 si no está. */
     fun quantityOf(code: String): Int = items.find { it.code == code }?.quantity ?: 0
 
+    /** Devuelve la fecha del último cambio de un producto del carrito, o null si no se conoce. */
     fun savedAtOf(code: String): Long? = items.find { it.code == code }?.savedAt
 
+    /** Suma unidades de un producto al carrito (1 si no se indica la cantidad). */
     fun add(code: String, amount: Int = 1) = setQuantity(code, quantityOf(code) + amount)
 
-    /** Cambia la cantidad de un producto; con 0 o menos lo quita del carrito. */
+    /** Cambia la cantidad de un producto y guarda el carrito. Con 0 o menos, quita el producto. */
     fun setQuantity(code: String, quantity: Int) {
         val index = items.indexOfFirst { it.code == code }
         val item = CartItem(code, quantity, System.currentTimeMillis())
@@ -35,11 +38,13 @@ class Cart(context: Context) {
         persist()
     }
 
+    /** Vacía el carrito y guarda el cambio. */
     fun clear() {
         items.clear()
         persist()
     }
 
+    /** Lee el carrito guardado en el teléfono. Si los datos no se pueden leer, devuelve una lista vacía. */
     private fun load(): List<CartItem> = runCatching {
         val array = JSONArray(prefs.getString(KEY, "[]"))
         (0 until array.length()).map { i ->
@@ -48,6 +53,7 @@ class Cart(context: Context) {
         }
     }.getOrDefault(emptyList())
 
+    /** Guarda en el teléfono el carrito actual en formato JSON. */
     private fun persist() {
         val array = JSONArray()
         items.forEach {

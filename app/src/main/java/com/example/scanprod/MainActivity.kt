@@ -1,5 +1,7 @@
 package com.example.scanprod
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -58,6 +60,10 @@ import com.example.scanprod.ui.ThemeToggleButton
 import com.example.scanprod.ui.theme.ScanProdTheme
 
 class MainActivity : ComponentActivity() {
+    /**
+     * Punto de entrada de la pantalla principal: prepara el modo claro u oscuro, recuerda la elección
+     * y muestra la app.
+     */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -92,17 +98,25 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// Botón pequeño en la esquina superior izquierda para cambiar entre modo claro y oscuro
+/**
+ * Barra superior con el botón de modo claro u oscuro. Si recibe [onBack], muestra además la flecha de
+ * regreso.
+ */
 @Composable
-private fun ThemeToggleBar(darkTheme: Boolean, onToggle: () -> Unit) {
-    Box(
-        contentAlignment = Alignment.CenterStart,
+private fun ThemeToggleBar(darkTheme: Boolean, onToggle: () -> Unit, onBack: (() -> Unit)? = null) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .height(40.dp)
-            .padding(start = 12.dp)
+            .height(48.dp)
+            .padding(start = if (onBack == null) 12.dp else 0.dp)
     ) {
+        if (onBack != null) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+            }
+        }
         ThemeToggleButton(darkTheme, onToggle)
     }
 }
@@ -114,6 +128,10 @@ private val UserSaver = Saver<User?, List<String>>(
     restore = { User(it[0], it[1], Role.valueOf(it[2])) }
 )
 
+/**
+ * Controla la app: mantiene la sesión, los usuarios, los productos y el carrito, y decide qué pantalla
+ * mostrar.
+ */
 @Composable
 fun AppRoot(darkTheme: Boolean, onToggleTheme: () -> Unit) {
     val context = LocalContext.current
@@ -130,11 +148,11 @@ fun AppRoot(darkTheme: Boolean, onToggleTheme: () -> Unit) {
     // Carrito guardado en el teléfono
     val cart = remember { Cart(context.applicationContext) }
 
-    // Ejecuta una acción del repositorio y refresca la lista si tuvo éxito
+    /** Ejecuta un cambio sobre los usuarios y, si no hay error, actualiza la lista. */
     fun applyChange(action: () -> String?): String? =
         action().also { if (it == null) users = repository.users() }
 
-    // Guarda un producto y refresca el catálogo si tuvo éxito
+    /** Guarda un producto con el nombre de quien lo guarda y, si no hay error, actualiza el catálogo. */
     fun saveProduct(originalCode: String?, product: Product): String? =
         productRepository.save(originalCode, product, savedBy = user?.name).also {
             if (it == null) products = productRepository.products()
@@ -157,7 +175,17 @@ fun AppRoot(darkTheme: Boolean, onToggleTheme: () -> Unit) {
     Scaffold(
         // El Scaffold ya aplica el espacio del teclado (safeDrawing); un imePadding extra lo duplicaba
         modifier = Modifier.fillMaxSize(),
-        topBar = { if (showThemeToggle) ThemeToggleBar(darkTheme, onToggleTheme) }
+        topBar = {
+            if (showThemeToggle) {
+                // Solo las pantallas de registro llevan flecha de regreso en esta barra
+                val onBack: (() -> Unit)? = when (screen) {
+                    Screen.REGISTER -> ({ screen = Screen.LOGIN })
+                    Screen.ADMIN_REGISTER -> ({ screen = Screen.ADMIN })
+                    else -> null
+                }
+                ThemeToggleBar(darkTheme, onToggleTheme, onBack)
+            }
+        }
     ) { innerPadding ->
         val padded = Modifier.padding(innerPadding)
         val current = user
@@ -232,6 +260,7 @@ fun AppRoot(darkTheme: Boolean, onToggleTheme: () -> Unit) {
             screen == Screen.CART -> CartScreen(
                 products = products,
                 cart = cart,
+                customer = current.name,
                 onBack = { screen = Screen.HOME },
                 modifier = padded
             )
@@ -265,6 +294,7 @@ fun AppRoot(darkTheme: Boolean, onToggleTheme: () -> Unit) {
     }
 }
 
+/** Vista previa de la pantalla de inicio de sesión dentro de Android Studio. */
 @Preview(showBackground = true)
 @Composable
 fun LoginPreview() {

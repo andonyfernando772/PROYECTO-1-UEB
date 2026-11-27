@@ -1,5 +1,7 @@
 package com.example.scanprod.ui
 
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
@@ -108,12 +110,12 @@ private const val LOW_STOCK = 5
 // Espera tras el último cambio del código, para no buscar mientras se sigue escribiendo
 private const val LOOKUP_DELAY_MS = 500L
 
-// Solo los códigos de barras de producto (EAN/UPC) se consultan en internet; un QR puede contener cualquier texto
+/** Indica si un texto parece un código de barras: solo números y de 8 a 14 dígitos. */
 private fun isBarcode(code: String) = code.length in 8..14 && code.all(Char::isDigit)
 
 /**
- * Catálogo: muestra los productos de la base de datos y permite crearlos,
- * modificarlos y eliminarlos. onSave devuelve un mensaje de error, o null si se guardó.
+ * Pantalla principal: muestra las tarjetas de funciones y el catálogo, donde se puede buscar, ver,
+ * crear, modificar y eliminar productos.
  */
 @Composable
 fun HomeScreen(
@@ -176,6 +178,11 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)
             ) {
+                if (showCatalog) {
+                    IconButton(onClick = { showCatalog = false }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                    }
+                }
                 ThemeToggleButton(darkTheme = darkTheme, onToggle = onToggleTheme)
                 if (showCatalog) {
                     Spacer(modifier = Modifier.width(8.dp))
@@ -357,6 +364,7 @@ fun HomeScreen(
     }
 }
 
+/** Barra para buscar productos por nombre o código, con acceso al escáner. */
 @Composable
 private fun SearchBar(
     value: String,
@@ -425,6 +433,7 @@ private fun SearchBar(
     }
 }
 
+/** Muestra un dato del resumen del catálogo con un icono de verificación. */
 @Composable
 private fun SummaryItem(text: String) {
     Icon(Icons.Filled.Check, contentDescription = null, tint = ShopGreen, modifier = Modifier.size(16.dp))
@@ -432,6 +441,7 @@ private fun SummaryItem(text: String) {
     Text(text = text, color = ShopGreen, style = MaterialTheme.typography.labelLarge)
 }
 
+/** Tarjeta del menú principal que abre una función de la app; puede mostrar un contador. */
 @Composable
 private fun FunctionCard(
     title: String,
@@ -487,7 +497,7 @@ private fun FunctionCard(
     }
 }
 
-// Clic sin la onda de Material, para íconos dentro de la barra de búsqueda
+/** Permite tocar un elemento sin mostrar el efecto visual de la pulsación. */
 private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
     this.then(
         Modifier.clickable(
@@ -497,6 +507,10 @@ private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
         )
     )
 
+/**
+ * Formulario para crear o modificar un producto: foto, código, nombre, qué es, descripción, cantidad y
+ * precio. Al crearlo, intenta completar el nombre y la foto desde internet.
+ */
 @Composable
 internal fun ProductDialog(
     editing: Editing,
@@ -511,6 +525,8 @@ internal fun ProductDialog(
         mutableStateOf(if (initial.price == 0.0) "" else String.format(Locale.US, "%.2f", initial.price))
     }
     var image by remember { mutableStateOf(initial.image) }
+    var kind by remember { mutableStateOf(initial.kind) }
+    var description by remember { mutableStateOf(initial.description) }
     var error by remember { mutableStateOf<String?>(null) }
     var lookupMessage by remember { mutableStateOf<String?>(null) }
     // Datos que puso la búsqueda en internet, para descartarlos si luego cambia el código
@@ -613,6 +629,18 @@ internal fun ProductDialog(
                     singleLine = true
                 )
                 OutlinedTextField(
+                    value = kind,
+                    onValueChange = { kind = it },
+                    label = { Text("¿Qué es?") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Descripción") },
+                    minLines = 3
+                )
+                OutlinedTextField(
                     value = quantity,
                     onValueChange = { quantity = it.filter(Char::isDigit) },
                     label = { Text("Cantidad") },
@@ -641,7 +669,12 @@ internal fun ProductDialog(
                     name.isBlank() -> "Escribe el nombre"
                     qty == null -> "Cantidad inválida"
                     cost == null || cost < 0 -> "Precio inválido"
-                    else -> onSave(Product(code, name.trim(), qty, cost, image))
+                    else -> onSave(
+                        Product(
+                            code, name.trim(), qty, cost, image,
+                            kind = kind.trim(), description = description.trim()
+                        )
+                    )
                 }
             }) { Text("Guardar") }
         },
@@ -651,13 +684,14 @@ internal fun ProductDialog(
     )
 }
 
-/** Fecha y hora con el formato 06/11/2026 14:30. */
+/** Convierte una fecha en milisegundos a texto con el formato día/mes/año hora:minutos. */
 internal fun formatDateTime(millis: Long): String =
     SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(millis))
 
+/** Da formato de dinero a un valor, con signo de dólar y dos decimales. */
 private fun shopMoney(value: Double) = String.format(Locale.US, "$%.2f", value)
 
-// Datos del producto, tanto en la ventana de detalles como en la confirmación de guardado
+/** Muestra los datos de un producto en las ventanas de detalles y de confirmación. */
 @Composable
 private fun ProductFacts(product: Product) {
     DetailRow("Código", product.code)
@@ -667,7 +701,7 @@ private fun ProductFacts(product: Product) {
     SavedDetails(product)
 }
 
-// Fechas y usuario del último guardado; los productos sin esos datos no muestran las filas
+/** Muestra las fechas de creación y modificación y quién guardó el producto, si esos datos existen. */
 @Composable
 private fun SavedDetails(product: Product) {
     product.createdAt?.let { DetailRow("Creado", formatDateTime(it)) }
@@ -675,6 +709,7 @@ private fun SavedDetails(product: Product) {
     product.savedBy?.let { DetailRow("Guardado por", it) }
 }
 
+/** Fila que muestra una etiqueta y su valor. */
 @Composable
 private fun DetailRow(label: String, value: String) {
     Row(modifier = Modifier.fillMaxWidth()) {
@@ -689,6 +724,7 @@ private fun DetailRow(label: String, value: String) {
     }
 }
 
+/** Tarjeta de un producto en el catálogo, con opciones para verlo, modificarlo o eliminarlo. */
 @Composable
 private fun ProductCard(
     product: Product,

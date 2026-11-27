@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -39,6 +41,8 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Store
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,8 +69,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.scanprod.data.SavedStores
 import com.example.scanprod.data.Store
 import com.example.scanprod.data.kindLabel
 import com.example.scanprod.data.nearbyStores
@@ -111,9 +117,8 @@ private val STORE_GREEN = Color(0xFF2E7D32)
 private enum class GpsState { CHECKING, ON, OFF }
 
 /**
- * Muestra la ubicación del dispositivo en tiempo real: se actualiza cada pocos
- * segundos mientras la pantalla está abierta y se detiene al salir de ella.
- * Si el GPS está apagado, ofrece el diálogo del sistema para encenderlo.
+ * Pantalla de ubicación con las pestañas Mapa, Tiendas y Datos. Sigue la posición del usuario, busca
+ * tiendas cercanas y permite registrar y borrar tiendas propias.
  */
 @Composable
 fun LocationScreen(
@@ -143,7 +148,7 @@ fun LocationScreen(
             gps = if (result.resultCode == Activity.RESULT_OK) GpsState.ON else GpsState.OFF
         }
 
-    // Comprueba que la ubicación del teléfono esté encendida y, si no, pide encenderla
+    /** Comprueba que la ubicación del teléfono esté activada y, si es posible, pide activarla. */
     fun checkGps() {
         gps = GpsState.CHECKING
         LocationServices.getSettingsClient(context)
@@ -178,6 +183,16 @@ fun LocationScreen(
     // Cada incremento vuelve a buscar las tiendas desde la posición actual
     var storesRequest by remember { mutableStateOf(0) }
 
+    // Tiendas registradas por el usuario; se muestran siempre, junto con las de OpenStreetMap
+    val savedRepository = remember { SavedStores(context.applicationContext) }
+    var savedStores by remember { mutableStateOf(savedRepository.all()) }
+    val allStores = remember(savedStores, stores) { savedStores + stores }
+    // Punto del mapa en el que se está registrando una tienda
+    var registerAt by remember { mutableStateOf<LatLng?>(null) }
+    // Tienda registrada que se está por borrar (pide confirmación)
+    var storeToDelete by remember { mutableStateOf<Store?>(null) }
+
+    /** Selecciona una tienda para marcarla en el mapa y mostrar sus datos. */
     fun showStore(store: Store) {
         selectedStore = store
         selected = LatLng(store.latitude, store.longitude)
@@ -195,6 +210,7 @@ fun LocationScreen(
         DisposableEffect(Unit) {
             val client = LocationServices.getFusedLocationProviderClient(context)
             val callback = object : LocationCallback() {
+                /** Recibe cada nueva posición, la guarda y cuenta la lectura. */
                 override fun onLocationResult(result: LocationResult) {
                     result.lastLocation?.let {
                         location = it
@@ -293,7 +309,7 @@ fun LocationScreen(
             tab == LocationTab.MAPA -> Box(modifier = Modifier.weight(1f)) {
                 LiveMap(
                     location = current,
-                    stores = stores,
+                    stores = allStores,
                     selected = selected,
                     focus = focus,
                     centerRequest = centerRequest,
@@ -324,7 +340,7 @@ fun LocationScreen(
                             text = when {
                                 storesLoading -> "Buscando tiendas…"
                                 storesError -> "Sin conexión para tiendas"
-                                else -> "${stores.size} tiendas a ${radiusLabel(storesRadius)}"
+                                else -> "${allStores.size} tiendas"
                             },
                             style = MaterialTheme.typography.labelLarge
                         )
@@ -355,6 +371,14 @@ fun LocationScreen(
                             )
                             if (store != null) {
                                 Text(text = store.name, style = MaterialTheme.typography.titleMedium)
+                                if (store.description.isNotBlank()) {
+                                    Text(
+                                        text = store.description,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                             Text(
                                 text = if (point == null) address ?: "Buscando dirección…"
@@ -376,6 +400,16 @@ fun LocationScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (store == null) {
+                                if (point == null) {
+                                    Text(
+                                        text = "Toca el mapa para registrar una tienda",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                } else {
+                                    Button(onClick = { registerAt = point }) { Text("Registrar tienda") }
+                                }
+                            }
                         }
                         if (point != null) {
                             IconButton(onClick = {
@@ -402,7 +436,7 @@ fun LocationScreen(
 
             tab == LocationTab.TIENDAS -> StoreList(
                 location = current,
-                stores = stores,
+                stores = allStores.sortedBy { distanceTo(current, LatLng(it.latitude, it.longitude)) },
                 loading = storesLoading,
                 error = storesError,
                 radius = storesRadius,
@@ -417,7 +451,12 @@ fun LocationScreen(
                 modifier = Modifier.weight(1f)
             )
 
-            else -> Column(modifier = Modifier.padding(24.dp)) {
+            else -> Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp)
+            ) {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -458,11 +497,97 @@ fun LocationScreen(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Abrir en Google Maps")
                 }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Text(
+                    text = "Mis tiendas registradas (${savedStores.size})",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                if (savedStores.isEmpty()) {
+                    Text(
+                        text = "Todavía no has registrado tiendas.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                savedStores.forEach { store ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SavedStoreCard(
+                        store = store,
+                        meters = distanceTo(current, LatLng(store.latitude, store.longitude)),
+                        onDelete = { storeToDelete = store }
+                    )
+                }
+            }
+        }
+    }
+
+    storeToDelete?.let { store ->
+        AlertDialog(
+            onDismissRequest = { storeToDelete = null },
+            title = { Text("Borrar tienda") },
+            text = { Text("¿Borrar \"${store.name}\"? No se puede deshacer.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    savedRepository.delete(store.id)
+                    savedStores = savedRepository.all()
+                    // Si era la tienda marcada en el mapa, se quita la selección
+                    if (selectedStore?.id == store.id) {
+                        selectedStore = null
+                        selected = null
+                        focus = null
+                    }
+                    storeToDelete = null
+                }) { Text("Borrar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { storeToDelete = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    registerAt?.let { point ->
+        StoreDialog(
+            onSave = { name, kind, description ->
+                val store = savedRepository.add(name, kind, description, point.latitude, point.longitude)
+                savedStores = savedRepository.all()
+                registerAt = null
+                showStore(store)
+            },
+            onDismiss = { registerAt = null }
+        )
+    }
+}
+
+/** Tarjeta con los datos de una tienda registrada y el botón para borrarla. */
+@Composable
+private fun SavedStoreCard(store: Store, meters: Float, onDelete: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Store, contentDescription = null, tint = STORE_GREEN)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(store.name, style = MaterialTheme.typography.titleMedium)
+            }
+            // Los textos van debajo de su etiqueta para que los largos se lean completos
+            Text("¿Qué es?", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(store.kindLabel(), style = MaterialTheme.typography.bodyMedium)
+            Text("Descripción", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(store.description, style = MaterialTheme.typography.bodyMedium)
+            InfoLine("Latitud", String.format(Locale.US, "%.6f", store.latitude))
+            InfoLine("Longitud", String.format(Locale.US, "%.6f", store.longitude))
+            InfoLine("Distancia", distanceLabel(meters))
+            TextButton(onClick = onDelete, modifier = Modifier.align(Alignment.End)) {
+                Text("Borrar tienda", color = MaterialTheme.colorScheme.error)
             }
         }
     }
 }
 
+/** Lista de tiendas con buscador, selector de distancia de búsqueda y botón para volver a buscar. */
 @Composable
 private fun StoreList(
     location: Location,
@@ -508,18 +633,18 @@ private fun StoreList(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "${filtered.size} tiendas a ${radiusLabel(radius)}",
+            text = "${filtered.size} tiendas",
             style = MaterialTheme.typography.titleMedium
         )
 
         Spacer(modifier = Modifier.height(8.dp))
 
         when {
-            loading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            loading && filtered.isEmpty() -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
 
-            error -> Message(
+            error && filtered.isEmpty() -> Message(
                 text = "No se pudieron cargar las tiendas. Revisa tu conexión a internet.",
                 action = "Reintentar",
                 onAction = onRefresh
@@ -547,6 +672,14 @@ private fun StoreList(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (store.description.isNotBlank()) {
+                                    Text(
+                                        text = store.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                             Text(
                                 text = distanceLabel(distanceTo(location, LatLng(store.latitude, store.longitude))),
@@ -561,12 +694,15 @@ private fun StoreList(
     }
 }
 
+/** Convierte una distancia de búsqueda en texto, en metros o kilómetros. */
 private fun radiusLabel(meters: Int): String =
     if (meters >= 1_000) "${meters / 1_000} km" else "$meters m"
 
+/** Convierte la distancia hasta un lugar en texto, en metros o kilómetros. */
 private fun distanceLabel(meters: Float): String =
     if (meters >= 1_000) String.format(Locale.US, "%.1f km", meters / 1_000) else String.format(Locale.US, "%.0f m", meters)
 
+/** Muestra un mensaje centrado con un botón para realizar una acción. */
 @Composable
 private fun Message(text: String, action: String, onAction: () -> Unit) {
     Column(
@@ -581,6 +717,7 @@ private fun Message(text: String, action: String, onAction: () -> Unit) {
     }
 }
 
+/** Fila que muestra el nombre de un dato y su valor. */
 @Composable
 private fun InfoLine(label: String, value: String) {
     Row {
@@ -593,22 +730,25 @@ private fun InfoLine(label: String, value: String) {
     }
 }
 
+/** Indica si la app tiene permiso de ubicación, precisa o aproximada. */
 private fun hasLocationPermission(context: Context): Boolean =
     LOCATION_PERMISSIONS.any {
         ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
     }
 
+/** Indica si la app tiene permiso de ubicación precisa. */
 private fun hasPrecisePermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
         PackageManager.PERMISSION_GRANTED
 
+/** Calcula la distancia en metros entre la posición actual y un punto del mapa. */
 private fun distanceTo(location: Location, point: LatLng): Float {
     val result = FloatArray(1)
     Location.distanceBetween(location.latitude, location.longitude, point.latitude, point.longitude, result)
     return result[0]
 }
 
-// Solo se llama después de comprobar el permiso
+/** Empieza a recibir la posición del teléfono. Solo debe llamarse cuando ya hay permiso. */
 @SuppressLint("MissingPermission")
 private fun startUpdates(
     client: FusedLocationProviderClient,
@@ -618,7 +758,10 @@ private fun startUpdates(
     client.requestLocationUpdates(request, callback, Looper.getMainLooper())
 }
 
-// Convierte coordenadas en una dirección legible; null si no hay internet, no se encuentra o tarda demasiado
+/**
+ * Convierte unas coordenadas en una dirección. Devuelve null si no la consigue o la búsqueda tarda
+ * demasiado.
+ */
 private suspend fun findAddress(context: Context, latitude: Double, longitude: Double): String? {
     if (!Geocoder.isPresent()) return null
     val geocoder = Geocoder(context, Locale.getDefault())
@@ -626,10 +769,12 @@ private suspend fun findAddress(context: Context, latitude: Double, longitude: D
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             suspendCancellableCoroutine { continuation ->
                 geocoder.getFromLocation(latitude, longitude, 1, object : Geocoder.GeocodeListener {
+                    /** Recibe el resultado de la búsqueda y entrega la primera dirección encontrada. */
                     override fun onGeocode(addresses: MutableList<Address>) {
                         if (continuation.isActive) continuation.resume(addresses.firstOrNull()?.getAddressLine(0))
                     }
 
+                    /** Si falla la búsqueda de la dirección, entrega null. */
                     override fun onError(errorMessage: String?) {
                         if (continuation.isActive) continuation.resume(null)
                     }
@@ -646,13 +791,14 @@ private suspend fun findAddress(context: Context, latitude: Double, longitude: D
     }
 }
 
+/** Abre los ajustes de esta app en el teléfono, para cambiar sus permisos. */
 private fun openAppSettings(context: Context) {
     context.startActivity(
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
     )
 }
 
-// Abre la posición en Google Maps u otra app de mapas instalada
+/** Abre la posición en una app de mapas; si no se puede, usa la dirección web de Google Maps. */
 private fun openInMaps(context: Context, location: Location) {
     val coords = "${location.latitude},${location.longitude}"
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:$coords?q=$coords(Mi ubicación)"))

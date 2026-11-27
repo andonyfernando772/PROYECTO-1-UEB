@@ -54,9 +54,8 @@ private const val STORE_ID = "id"
 private const val STORE_NAME = "name"
 
 /**
- * Mapa de MapLibre con un punto azul en la posición actual, un punto verde con
- * nombre por cada tienda y un punto rojo en el lugar seleccionado. Cada vez que
- * cambia [centerRequest] el mapa se centra en [focus], o en la posición actual si es null.
+ * Muestra el mapa con la posición actual (azul), las tiendas (verde) y el punto seleccionado (rojo).
+ * Avisa cuando se toca una tienda u otro punto, y centra el mapa cuando cambia [centerRequest].
  */
 @Composable
 fun LiveMap(
@@ -156,6 +155,10 @@ fun LiveMap(
     AndroidView(factory = { mapView }, modifier = modifier)
 }
 
+/**
+ * Agrega al mapa las capas donde se dibujan la posición actual, el punto seleccionado, las tiendas y
+ * sus nombres.
+ */
 private fun installPointLayers(style: Style) {
     style.addSource(GeoJsonSource(CURRENT_SOURCE))
     style.addSource(GeoJsonSource(SELECTED_SOURCE))

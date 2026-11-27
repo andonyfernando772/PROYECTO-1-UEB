@@ -36,8 +36,8 @@ import com.example.scanprod.data.Role
 import com.example.scanprod.data.User
 
 /**
- * Panel solo para administradores: ver usuarios, cambiar su rol y eliminarlos.
- * Las acciones devuelven un mensaje de error, o null si se realizaron.
+ * Pantalla de administración: muestra los usuarios y permite cambiar su rol, eliminarlos o ir a
+ * agregar uno nuevo.
  */
 @Composable
 fun AdminScreen(

@@ -118,8 +118,8 @@ private val CardHeight = 62.dp
 private val CardGap = 10.dp
 
 /**
- * Realidad aumentada: la cámara en vivo detecta los códigos de barras y dibuja sobre
- * cada uno una tarjeta flotante con el nombre, precio y stock del producto del catálogo.
+ * Pantalla de realidad aumentada: detecta códigos con la cámara, muestra información sobre ellos y
+ * permite agregar productos al carrito o al catálogo.
  */
 @Composable
 fun ArScreen(
@@ -156,6 +156,10 @@ fun ArScreen(
     val online = remember { mutableStateMapOf<String, OnlineProduct>() }
     val searched = remember { mutableSetOf<String>() }
 
+    /**
+     * Procesa los códigos detectados en una imagen de la cámara: actualiza su posición y busca en
+     * internet los que no están en el catálogo.
+     */
     fun onFrame(new: ArFrame) {
         imageSize = IntSize(new.imageWidth, new.imageHeight)
         val now = SystemClock.uptimeMillis()
@@ -179,7 +183,7 @@ fun ArScreen(
         }
     }
 
-    // Agrega un producto al carrito y avisa con una vibración corta
+    /** Agrega un producto al carrito y avisa con una vibración y un mensaje. */
     fun addToCart(code: String) {
         cart.add(code)
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -188,6 +192,10 @@ fun ArScreen(
 
     // Formulario para agregar al catálogo un producto escaneado que aún no está registrado
     var creating by remember { mutableStateOf<Editing?>(null) }
+    /**
+     * Abre el formulario para registrar un producto detectado, con el nombre y la foto de internet si
+     * se encontraron.
+     */
     fun addToCatalog(code: String) {
         val found = online[code]
         creating = Editing(null, Product(code, found?.name.orEmpty(), 1, 0.0, found?.imageUrl))
@@ -355,8 +363,12 @@ private data class TrackedTarget(val target: ArTarget, val seenAt: Long)
 // Tiempo que se conserva un recuadro después de perder el código de vista
 private const val LOST_AFTER_MS = 450L
 
-// Acerca el recuadro anterior al nuevo a la mitad del camino, para quitar el temblor
+/**
+ * Suaviza el movimiento del recuadro combinando su posición anterior con la nueva, para reducir el
+ * temblor.
+ */
 private fun smooth(old: ArTarget, new: ArTarget): ArTarget {
+    /** Devuelve el punto medio entre dos valores. */
     fun mix(a: Float, b: Float) = a + (b - a) * 0.5f
     return ArTarget(
         new.code,
@@ -365,7 +377,7 @@ private fun smooth(old: ArTarget, new: ArTarget): ArTarget {
     )
 }
 
-/** Carrito guardado: cantidad por producto, subtotal y total. */
+/** Muestra en la pantalla AR el panel con los productos que están en el carrito. */
 @Composable
 private fun CapturedList(
     cart: Cart,
@@ -439,9 +451,10 @@ private fun CapturedList(
     }
 }
 
+/** Da formato de dinero a un valor, con signo de dólar y dos decimales. */
 private fun arMoney(value: Double) = String.format(Locale.US, "$%.2f", value)
 
-/** Dibuja el recuadro y la tarjeta de cada código detectado sobre la imagen de la cámara. */
+/** Coloca sobre la imagen de la cámara el recuadro y la tarjeta de cada código detectado. */
 @Composable
 private fun ArOverlay(
     frame: ArFrame,
@@ -508,6 +521,7 @@ private fun ArOverlay(
     }
 }
 
+/** Tarjeta flotante con la información de un código detectado, esté o no en el catálogo. */
 @Composable
 private fun ArCard(
     product: Product?,
@@ -581,6 +595,7 @@ private fun ArCard(
     }
 }
 
+/** Muestra la cámara en vivo, lee los códigos de cada imagen y controla la linterna y el zoom. */
 @androidx.annotation.OptIn(ExperimentalGetImage::class)
 @Composable
 private fun ArCamera(torchOn: Boolean, zoomed: Boolean, onFrame: (ArFrame) -> Unit) {
@@ -668,6 +683,7 @@ private fun ArCamera(torchOn: Boolean, zoomed: Boolean, onFrame: (ArFrame) -> Un
     )
 }
 
+/** Botón circular semitransparente que se usa sobre la cámara. */
 @Composable
 private fun ArButton(icon: @Composable () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier) {
     IconButton(

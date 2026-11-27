@@ -1,5 +1,6 @@
 package com.example.scanprod.ui
 
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import android.Manifest
 import android.content.pm.PackageManager
 import android.media.AudioManager
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
@@ -93,8 +93,8 @@ private val AddedGreen = Color(0xFF1DA27E)
 private const val SAME_CODE_DELAY_MS = 2000L
 
 /**
- * Escáner con la cámara en vivo: cada código leído suma una unidad al stock del producto,
- * o abre el formulario para crearlo si no está en el catálogo.
+ * Pantalla del escáner: cada producto conocido que se lee suma una unidad a su stock; si el código es
+ * nuevo, abre el formulario para registrarlo.
  */
 @Composable
 fun ScannerScreen(
@@ -128,6 +128,10 @@ fun ScannerScreen(
         if (!hasPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
     }
 
+    /**
+     * Actualiza cuántas unidades de un producto aparecen en la lista de esta sesión de escaneo; si
+     * llega a 0, lo quita.
+     */
     fun changeCount(product: Product, delta: Int) {
         val index = session.indexOfFirst { it.code == product.code }
         val count = (if (index >= 0) session[index].count else 0) + delta
@@ -138,6 +142,7 @@ fun ScannerScreen(
         }
     }
 
+    /** Suma una unidad al stock del producto, la añade a la lista de escaneo y emite un pitido. */
     fun addOne(product: Product) {
         onSave(product.code, product.copy(quantity = product.quantity + 1))
         changeCount(product, 1)
@@ -145,6 +150,7 @@ fun ScannerScreen(
         beep.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
     }
 
+    /** Procesa un código leído o escrito: suma el producto si existe o abre el formulario si es nuevo. */
     fun onScanned(code: String) {
         val trimmed = code.trim()
         if (trimmed.isEmpty() || creating != null || showManual) return
@@ -205,7 +211,7 @@ fun ScannerScreen(
                     .align(Alignment.TopStart)
                     .padding(12.dp)
             ) {
-                OverlayButton(Icons.Filled.Menu, "Volver al catálogo", onBack)
+                OverlayButton(Icons.AutoMirrored.Filled.ArrowBack, "Volver al catálogo", onBack)
                 OverlayButton(Icons.Filled.Dialpad, "Escribir código") { showManual = true }
             }
             Column(
@@ -367,6 +373,7 @@ fun ScannerScreen(
     }
 }
 
+/** Muestra la cámara en vivo, lee códigos de barras y QR y controla la linterna. */
 @androidx.annotation.OptIn(ExperimentalGetImage::class)
 @Composable
 private fun CameraPreview(torchOn: Boolean, onCode: (timeMs: Long, code: String) -> Unit) {
@@ -416,6 +423,7 @@ private fun CameraPreview(torchOn: Boolean, onCode: (timeMs: Long, code: String)
     )
 }
 
+/** Botón circular semitransparente que se muestra sobre la cámara. */
 @Composable
 private fun OverlayButton(icon: ImageVector, description: String, onClick: () -> Unit) {
     IconButton(
@@ -430,6 +438,7 @@ private fun OverlayButton(icon: ImageVector, description: String, onClick: () ->
     }
 }
 
+/** Fila de un producto escaneado, con botones para sumar o restar unidades. */
 @Composable
 private fun ArticleRow(product: Product, count: Int, onIncrease: () -> Unit, onDecrease: () -> Unit) {
     Row(
@@ -468,6 +477,7 @@ private fun ArticleRow(product: Product, count: Int, onIncrease: () -> Unit, onD
     }
 }
 
+/** Ventana para escribir un código de barras a mano. */
 @Composable
 private fun ManualCodeDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     var code by remember { mutableStateOf("") }
@@ -492,4 +502,5 @@ private fun ManualCodeDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit)
     )
 }
 
+/** Da formato de dinero a un valor, con signo de dólar y dos decimales. */
 private fun money(value: Double) = String.format(Locale.US, "$%.2f", value)

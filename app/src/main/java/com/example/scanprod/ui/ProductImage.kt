@@ -23,19 +23,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 
-/** Foto del producto con un tamaño fijo, o un ícono de caja si no tiene o no se pudo cargar. */
+/** Muestra la foto de un producto en un cuadro del tamaño indicado. */
 @Composable
 fun ProductImage(image: String?, size: Dp, modifier: Modifier = Modifier, cornerRadius: Dp = size / 5) {
     ProductPhoto(image, modifier.size(size), cornerRadius)
 }
 
-/**
- * Foto del producto que ocupa el tamaño que le dé el modifier (por ejemplo, el ancho de una tarjeta).
- *
- * Usa AsyncImage y no SubcomposeAsyncImage: este último crea una subcomposición por imagen, lo que
- * hace que las listas se sientan con tirones al deslizar. El ícono de caja queda debajo de la foto
- * y se quita cuando la imagen termina de cargar.
- */
+/** Muestra la foto de un producto en el espacio indicado; mientras no está cargada, muestra un icono. */
 @Composable
 fun ProductPhoto(image: String?, modifier: Modifier, cornerRadius: Dp = 0.dp) {
     Box(

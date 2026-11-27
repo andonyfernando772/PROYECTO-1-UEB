@@ -13,21 +13,24 @@ import android.database.sqlite.SQLiteOpenHelper
 data class Product(
     val code: String,
     val name: String,
-    val quantity: Int,0
+    val quantity: Int,
     val price: Double,
     val image: String? = null,
     val createdAt: Long? = null,
     val updatedAt: Long? = null,
-    val savedBy: String? = null
+    val savedBy: String? = null,
+    // Qué es el producto y su descripción; vacíos si todavía no se han escrito
+    val kind: String = "",
+    val description: String = ""
 )
 
 // Inventario guardado en una base de datos SQLite del dispositivo
 class ProductRepository(context: Context) :
-    SQLiteOpenHelper(context, "scanprod.db", null, 5) {
+    SQLiteOpenHelper(context, "scanprod.db", null, 6) {
 
     private val packageName = context.packageName
 
-    // Asigna la imagen de ejemplo a los productos que todavía no tienen foto
+    /** Asigna la imagen de ejemplo a los productos de muestra que todavía no tienen foto. */
     private fun applySampleImages(db: SQLiteDatabase) {
         SAMPLE_IMAGES.forEach { (code, drawable) ->
             db.execSQL(
@@ -37,6 +40,10 @@ class ProductRepository(context: Context) :
         }
     }
 
+    /**
+     * Se ejecuta al crear la base de datos: crea la tabla de productos e inserta los productos de
+     * ejemplo con sus imágenes.
+     */
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE $TABLE (" +
@@ -47,13 +54,19 @@ class ProductRepository(context: Context) :
                 "image TEXT, " +
                 "created_at INTEGER, " +
                 "updated_at INTEGER, " +
-                "saved_by TEXT)"
+                "saved_by TEXT, " +
+                "kind TEXT NOT NULL DEFAULT '', " +
+                "description TEXT NOT NULL DEFAULT '')"
         )
         // Productos de ejemplo para empezar
         (SAMPLES_V1 + SAMPLES_V2).forEach { db.insert(TABLE, null, it.toValues()) }
         applySampleImages(db)
     }
 
+    /**
+     * Actualiza una base de datos de una versión anterior: agrega las columnas, productos de ejemplo e
+     * imágenes que le falten, según su versión.
+     */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // Columna para la foto de cada producto
         if (oldVersion < 3) {
@@ -65,6 +78,11 @@ class ProductRepository(context: Context) :
             db.execSQL("ALTER TABLE $TABLE ADD COLUMN updated_at INTEGER")
             db.execSQL("ALTER TABLE $TABLE ADD COLUMN saved_by TEXT")
         }
+        // Columnas con qué es el producto y su descripción
+        if (oldVersion < 6) {
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN kind TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN description TEXT NOT NULL DEFAULT ''")
+        }
         // Agrega los nuevos productos de ejemplo sin tocar los que ya existen
         if (oldVersion < 2) {
             SAMPLES_V2.forEach {
@@ -75,6 +93,7 @@ class ProductRepository(context: Context) :
         if (oldVersion < 4) applySampleImages(db)
     }
 
+    /** Devuelve todos los productos de la base de datos, ordenados por nombre. */
     fun products(): List<Product> =
         readableDatabase.query(TABLE, COLUMNS, null, null, null, null, "name COLLATE NOCASE").use { c ->
             buildList {
@@ -88,7 +107,9 @@ class ProductRepository(context: Context) :
                             image = c.getString(4),
                             createdAt = if (c.isNull(5)) null else c.getLong(5),
                             updatedAt = if (c.isNull(6)) null else c.getLong(6),
-                            savedBy = c.getString(7)
+                            savedBy = c.getString(7),
+                            kind = c.getString(8),
+                            description = c.getString(9)
                         )
                     )
                 }
@@ -96,9 +117,8 @@ class ProductRepository(context: Context) :
         }
 
     /**
-     * Crea el producto (originalCode null) o modifica el que tenía originalCode.
-     * Registra la fecha y quién lo guardó; al modificar se conserva la fecha de creación.
-     * Devuelve un mensaje de error, o null si se guardó.
+     * Crea un producto (si originalCode es null) o modifica el que tenía ese código. Registra la fecha
+     * y quién lo guardó. Devuelve un mensaje si el código ya existe, o null si no hay ese problema.
      */
     fun save(originalCode: String?, product: Product, savedBy: String?): String? {
         if (product.code != originalCode && exists(product.code)) {
@@ -119,26 +139,32 @@ class ProductRepository(context: Context) :
         return null
     }
 
+    /** Borra de la base de datos el producto que tiene el código indicado. */
     fun delete(code: String) {
         writableDatabase.delete(TABLE, "code = ?", arrayOf(code))
     }
 
+    /** Indica si ya hay un producto guardado con el código indicado. */
     private fun exists(code: String): Boolean =
         readableDatabase.query(TABLE, arrayOf("code"), "code = ?", arrayOf(code), null, null, null)
             .use { it.moveToFirst() }
 
+    /** Convierte un producto en los valores que se escriben en las columnas de la base de datos. */
     private fun Product.toValues() = ContentValues().apply {
         put("code", code)
         put("name", name)
         put("quantity", quantity)
         put("price", price)
         put("image", image)
+        put("kind", kind)
+        put("description", description)
     }
 
     companion object {
         private const val TABLE = "products"
         private val COLUMNS =
-            arrayOf("code", "name", "quantity", "price", "image", "created_at", "updated_at", "saved_by")
+            arrayOf("code", "name", "quantity", "price", "image", "created_at", "updated_at", "saved_by",
+                "kind", "description")
 
         // Código del producto de ejemplo -> imagen en res/drawable-nodpi
         private val SAMPLE_IMAGES = mapOf(

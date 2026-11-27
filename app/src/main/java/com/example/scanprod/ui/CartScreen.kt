@@ -21,9 +21,18 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,19 +43,23 @@ import java.util.Locale
 private val CartOrange = androidx.compose.ui.graphics.Color(0xFFFB6A00)
 
 /**
- * Carrito guardado con los productos seleccionados (por ejemplo, los que se capturaron en la
- * pantalla AR) y, debajo, todo el catálogo para agregar más productos.
+ * Pantalla del carrito: muestra los productos elegidos con su total, permite imprimir la factura o
+ * vaciar el carrito y lista el catálogo para agregar más.
  */
 @Composable
 fun CartScreen(
     products: List<Product>,
     cart: Cart,
+    customer: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val rows = cart.items.mapNotNull { (code, qty) -> products.find { it.code == code }?.let { it to qty } }
     val units = rows.sumOf { it.second }
     val total = rows.sumOf { (product, qty) -> product.price * qty }
+    val context = LocalContext.current
+    // Producto que se tocó para ver qué es y su descripción
+    var viewingCode by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
@@ -90,6 +103,7 @@ fun CartScreen(
                         quantity = qty,
                         cart = cart,
                         showSubtotal = true,
+                        onOpen = { viewingCode = product.code },
                         savedAt = cart.savedAtOf(product.code)
                     )
                 }
@@ -108,6 +122,12 @@ fun CartScreen(
                             color = CartOrange
                         )
                     }
+                    Button(
+                        onClick = { printInvoice(context, customer, rows) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Imprimir factura")
+                    }
                 }
             }
 
@@ -120,25 +140,61 @@ fun CartScreen(
                 )
             }
             items(products, key = { "cat_" + it.code }) { product ->
-                CartRow(product = product, quantity = cart.quantityOf(product.code), cart = cart, showSubtotal = false)
+                CartRow(
+                    product = product,
+                    quantity = cart.quantityOf(product.code),
+                    cart = cart,
+                    showSubtotal = false,
+                    onOpen = { viewingCode = product.code }
+                )
             }
         }
     }
+
+    products.find { it.code == viewingCode }?.let { product ->
+        CartProductDialog(product = product, onDismiss = { viewingCode = null })
+    }
 }
 
-/** Fila de producto: con cantidad 0 muestra "Agregar"; si ya está en el carrito, − cantidad +. */
+/** Ventana con la información del producto que se tocó: foto, qué es, descripción, precio y código. */
+@Composable
+private fun CartProductDialog(product: Product, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(product.name) },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                ProductImage(image = product.image, size = 120.dp)
+                Text("¿Qué es?", style = MaterialTheme.typography.titleSmall)
+                Text(product.kind.ifBlank { "Sin registrar" })
+                Text("Descripción", style = MaterialTheme.typography.titleSmall)
+                Text(product.description.ifBlank { "Sin registrar" })
+                Text("Precio: ${cartMoney(product.price)}")
+                Text("Código: ${product.code}")
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } }
+    )
+}
+
+/** Fila de un producto: al tocarla abre sus detalles; permite agregarlo, sumar o restar unidades. */
 @Composable
 private fun CartRow(
     product: Product,
     quantity: Int,
     cart: Cart,
     showSubtotal: Boolean,
+    onOpen: () -> Unit,
     savedAt: Long? = null
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onOpen)
             .padding(vertical = 6.dp)
     ) {
         ProductImage(image = product.image, size = 52.dp)
@@ -181,4 +237,5 @@ private fun CartRow(
     }
 }
 
+/** Da formato de dinero a un valor, con signo de dólar y dos decimales. */
 private fun cartMoney(value: Double) = String.format(Locale.US, "$%.2f", value)

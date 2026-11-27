@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.scanprod.data.User
 
+/** Pantalla de inicio de sesión: pide correo y contraseña, los valida y permite ir al registro. */
 @Composable
 fun LoginScreen(
     authenticate: (email: String, password: String) -> User?,
